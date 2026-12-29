@@ -1090,8 +1090,24 @@ var FreehandHighlighter = (function () {
 		state.created.push(annotation.key);
 	}
 
+	function annotationExists(reader, id) {
+		try {
+			let manager = reader._internalReader._annotationManager;
+			// Not Zotero.Items, because a new stroke may not have been saved yet
+			if (manager) return manager._annotations.some(annotation => annotation.id === id);
+		}
+		catch (e) {
+			log(e);
+		}
+		return true;
+	}
+
 	async function undoLast(state) {
-		let id = state.created.pop();
+		// Skip strokes that were already deleted some other way
+		let id;
+		do {
+			id = state.created.pop();
+		} while (id && !annotationExists(state.reader, id));
 		if (!id) return;
 		let reader = state.reader;
 		try {
