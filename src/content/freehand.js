@@ -47,7 +47,6 @@ var FreehandHighlighter = (function () {
 	let pluginID;
 	let states = new Set();
 	let stateByReader = new WeakMap();
-	let toolbarHandler;
 
 	// ---------------------------------------------------------------- helpers
 
@@ -108,11 +107,20 @@ var FreehandHighlighter = (function () {
 		return root;
 	}
 
+	// '#rrggbb', or null if it isn't a colour
+	function normalizeHex(value) {
+		let rgb = geometry.hexToRgb(value);
+		return rgb && geometry.rgbToHex(rgb);
+	}
+
+	function clamp(value, min, max) {
+		return Math.max(min, Math.min(max, value));
+	}
+
 	function loadCustomColors() {
 		try {
 			let list = JSON.parse(getPref('customColors'));
-			return list.filter(c => typeof c === 'string' && geometry.hexToRgb(c))
-				.map(c => c.toLowerCase()).slice(0, MAX_CUSTOM_COLORS);
+			return list.map(normalizeHex).filter(Boolean).slice(0, MAX_CUSTOM_COLORS);
 		}
 		catch (e) {
 			return [];
@@ -127,9 +135,9 @@ var FreehandHighlighter = (function () {
 				active: false,
 				ruler: !!getPref('ruler'),
 				snap: !!getPref('snap'),
-				width: Number(getPref('width')) || DEFAULTS.width,
-				color: geometry.hexToRgb(getPref('color')) ? String(getPref('color')).toLowerCase() : DEFAULTS.color,
-				opacity: Math.max(5, Math.min(100, Number(getPref('opacity')) || DEFAULTS.opacity)),
+				width: clamp(Number(getPref('width')) || DEFAULTS.width, 3, 36),
+				color: normalizeHex(getPref('color')) || DEFAULTS.color,
+				opacity: clamp(Number(getPref('opacity')) || DEFAULTS.opacity, 5, 100),
 				customColors: loadCustomColors(),
 				overlays: [], // { view, node, canvas, origin }
 				created: [], // IDs/keys of annotations created in this session (for undo)
@@ -140,8 +148,37 @@ var FreehandHighlighter = (function () {
 			};
 			stateByReader.set(reader, state);
 			states.add(state);
+			// Without this, `states` would keep every closed reader alive
+			state.win = reader._iframeWindow;
+			state.onUnload = () => disposeState(state);
+			state.win.addEventListener('unload', state.onUnload, { once: true });
 		}
 		return state;
+	}
+
+	function disposeState(state) {
+		states.delete(state);
+		stateByReader.delete(state.reader);
+		let steps = [
+			() => state.win.removeEventListener('unload', state.onUnload),
+			() => setActive(state, false),
+			() => closePanel(state)
+		];
+		for (let step of steps) {
+			try {
+				step();
+			}
+			catch (e) {
+				// Reader already closed (dead window)
+			}
+		}
+	}
+
+	// False for read-only group libraries and trashed items, same as the reader's own tools
+	function canAnnotate(reader) {
+		let item = Zotero.Items.get(reader.itemID);
+		return !!item && item.isEditable() && !item.deleted
+			&& !(item.parentItem && item.parentItem.deleted);
 	}
 
 	function isPDFReader(reader) {
@@ -182,7 +219,7 @@ var FreehandHighlighter = (function () {
 			tabindex: '-1',
 			title: 'Freehand highlighter (Esc to exit)'
 		}, [svg(doc, [
-			{ class: 'fhh-ink', d: 'M3 13.5c1.6-6.5 3.8-7 5-2.6s2.8 4 4.4-2.6 2.6-3.6 4.1-1.800', fill: 'none', 'stroke-width': '5', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'stroke-opacity': '.8' },
+			{ class: 'fhh-ink', d: 'M3 13.5c1.6-6.5 3.8-7 5-2.6s2.8 4 4.4-2.6 2.6-3.6 4.1-1.8', fill: 'none', 'stroke-width': '5', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'stroke-opacity': '.8' },
 			{ d: 'M3 13.5c1.6-6.5 3.8-7 5-2.6s2.8 4 4.4-2.6 2.6-3.6 4.1-1.8', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.2', 'stroke-linecap': 'round' }
 		])]);
 
@@ -192,14 +229,14 @@ var FreehandHighlighter = (function () {
 			title: 'Ruler: draw straight highlight lines (hold Shift to switch temporarily)'
 		}, [svg(doc, [
 			{ tag: 'rect', x: '1.5', y: '6.5', width: '17', height: '7', rx: '1', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.2', transform: 'rotate(-30 10 10)' },
-			{ d: 'M5 6.500v3M8 6.500v2M11 6.500v3M14 6.500v2', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.100', transform: 'rotate(-30 10 10)' }
+			{ d: 'M5 6.5v3M8 6.5v2M11 6.5v3M14 6.5v2', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.1', transform: 'rotate(-30 10 10)' }
 		])]);
 
 		let moreBtn = el(doc, 'button', {
 			class: 'toolbar-button fhh-more',
 			tabindex: '-1',
 			title: 'Freehand highlighter options'
-		}, [svg(doc, [{ d: 'M6.500 8.500l3.500 3.500 3.500-3.500', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.300' }])]);
+		}, [svg(doc, [{ d: 'M6.5 8.5l3.5 3.5 3.5-3.5', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.3' }])]);
 		moreBtn.firstChild.setAttribute('width', '12');
 
 		highlightBtn.addEventListener('click', () => setActive(state, !state.active));
@@ -215,6 +252,7 @@ var FreehandHighlighter = (function () {
 		});
 
 		let section = el(doc, 'div', { class: 'fhh-section' }, [highlightBtn, rulerBtn, moreBtn]);
+		for (let button of [highlightBtn, rulerBtn, moreBtn]) button.disabled = !canAnnotate(reader);
 		state.ui = { section, highlightBtn, rulerBtn, moreBtn };
 		updateUI(state);
 		return section;
@@ -231,9 +269,6 @@ var FreehandHighlighter = (function () {
 		}
 		catch (e) {
 			// Toolbar was re-rendered; the next renderToolbar event rebuilds it
-		}
-		for (let overlay of state.overlays) {
-			overlay.node.style.cursor = 'crosshair';
 		}
 	}
 
@@ -281,6 +316,8 @@ var FreehandHighlighter = (function () {
 		}
 		let doc = state.reader._iframeWindow.document;
 		let win = state.reader._iframeWindow;
+		// Another reader may have changed the saved colours since this one was opened
+		state.customColors = loadCustomColors();
 
 		let currentHex = () => state.color.toLowerCase();
 		let hsv = geometry.rgbToHsv(geometry.hexToRgb(state.color) || [255, 212, 0]);
@@ -304,7 +341,7 @@ var FreehandHighlighter = (function () {
 			if (saved) {
 				swatch.addEventListener('contextmenu', (event) => {
 					event.preventDefault();
-					state.customColors = state.customColors.filter(c => c !== color);
+					state.customColors = loadCustomColors().filter(c => c !== color);
 					setPref('customColors', JSON.stringify(state.customColors));
 					refresh();
 				});
@@ -425,14 +462,16 @@ var FreehandHighlighter = (function () {
 			hexInput.value = currentHex();
 		});
 		hexInput.addEventListener('keydown', (event) => {
-			event.stopPropagation();
+			if (event.key !== 'Escape') event.stopPropagation();
 			if (event.key === 'Enter') hexInput.blur();
 		});
 
 		saveBtn.addEventListener('click', () => {
-			if (state.customColors.includes(currentHex())) return;
-			state.customColors = state.customColors.concat(currentHex()).slice(-MAX_CUSTOM_COLORS);
-			setPref('customColors', JSON.stringify(state.customColors));
+			state.customColors = loadCustomColors();
+			if (!state.customColors.includes(currentHex()) && state.customColors.length < MAX_CUSTOM_COLORS) {
+				state.customColors.push(currentHex());
+				setPref('customColors', JSON.stringify(state.customColors));
+			}
 			refresh();
 		});
 
@@ -481,6 +520,12 @@ var FreehandHighlighter = (function () {
 			el(doc, 'label', { class: 'fhh-row', for: 'fhh-snap' }, [snapBox, el(doc, 'span', { text: 'Ruler snaps to horizontal / vertical' })]),
 			el(doc, 'div', { class: 'fhh-hint', text: 'Shift: switch freehand ↔ ruler for one stroke · Alt: no snapping · Ctrl/⌘+Z: undo last stroke · Esc: exit' })
 		]);
+		node.addEventListener('keydown', (event) => {
+			if (event.key !== 'Escape') return;
+			event.preventDefault();
+			event.stopPropagation();
+			closePanel(state);
+		});
 		doc.body.append(node);
 		refresh();
 
@@ -499,7 +544,7 @@ var FreehandHighlighter = (function () {
 	// ---------------------------------------------------------------- activation
 
 	function setActive(state, active) {
-		if (state.active === active) return;
+		if (state.active === active || (active && !canAnnotate(state.reader))) return;
 		state.active = active;
 		let win = state.reader._iframeWindow;
 		if (active) {
@@ -510,6 +555,8 @@ var FreehandHighlighter = (function () {
 			}
 			catch (e) {}
 			syncOverlays(state);
+			// So that Esc and Ctrl/Cmd+Z work before the first stroke
+			if (state.overlays.length) state.overlays[0].node.focus({ preventScroll: true });
 			state.timer = win.setInterval(() => syncOverlays(state), 300);
 			state.onToolbarClick = (event) => {
 				// Selecting one of Zotero's own annotation tools turns the highlighter off
@@ -650,11 +697,14 @@ var FreehandHighlighter = (function () {
 		return [px, py];
 	}
 
-	function pdfToInner(overlay, pageIndex, [px, py]) {
+	// Returns a mapper, so that converting many points measures the page only once
+	function pdfToInner(overlay, pageIndex) {
 		let page = getPage(overlay, pageIndex);
 		let rect = page.div.getBoundingClientRect();
-		let point = page.viewport.convertToViewportPoint(px, py);
-		return [point[0] + rect.left, point[1] + rect.top];
+		return ([px, py]) => {
+			let point = page.viewport.convertToViewportPoint(px, py);
+			return [point[0] + rect.left, point[1] + rect.top];
+		};
 	}
 
 	// ---------------------------------------------------------------- drawing
@@ -726,7 +776,7 @@ var FreehandHighlighter = (function () {
 		}
 		if (stroke.straight) {
 			// The start may have scrolled since pointerdown, so derive it from the PDF point
-			let startInner = pdfToInner(overlay, stroke.pageIndex, stroke.points[0]);
+			let startInner = pdfToInner(overlay, stroke.pageIndex)(stroke.points[0]);
 			if (state.snap && !modifiers.altKey) {
 				inner = geometry.snapEnd(startInner, inner, SNAP_DEGREES);
 			}
@@ -779,7 +829,7 @@ var FreehandHighlighter = (function () {
 			ctx.lineJoin = 'round';
 			ctx.lineCap = stroke.straight ? 'butt' : 'round';
 			ctx.beginPath();
-			let points = stroke.points.map(p => pdfToInner(overlay, stroke.pageIndex, p));
+			let points = stroke.points.map(pdfToInner(overlay, stroke.pageIndex));
 			ctx.moveTo(points[0][0], points[0][1]);
 			if (points.length === 1) ctx.lineTo(points[0][0] + 0.01, points[0][1]);
 			for (let i = 1; i < points.length; i++) ctx.lineTo(points[i][0], points[i][1]);
@@ -890,6 +940,7 @@ var FreehandHighlighter = (function () {
 	async function commitStroke(overlay, stroke) {
 		let state = overlay.state;
 		let reader = state.reader;
+		if (!canAnnotate(reader)) return;
 		// Zotero's highlight opacity is fixed, so the chosen opacity is baked into the stored
 		// colour, plus repeated rects when it has to be stronger than a single highlight
 		let style = geometry.highlightStyle(stroke.color, stroke.opacity / 100, MAX_LAYERS);
@@ -959,36 +1010,29 @@ var FreehandHighlighter = (function () {
 	function init({ id, geometry: geometryModule }) {
 		pluginID = id;
 		geometry = geometryModule || FHGeometry;
-		toolbarHandler = onRenderToolbar;
-		Zotero.Reader.registerEventListener('renderToolbar', toolbarHandler, pluginID);
+		Zotero.Reader.registerEventListener('renderToolbar', onRenderToolbar, pluginID);
 		for (let reader of Zotero.Reader._readers || []) {
 			injectIntoOpenReader(reader);
 		}
 	}
 
 	function destroy() {
-		try {
-			Zotero.Reader.unregisterEventListener('renderToolbar', toolbarHandler);
-		}
-		catch (e) {}
-		for (let state of states) {
+		// Zotero drops our listener itself, by plugin ID. Don't call unregisterEventListener():
+		// in Zotero 7.0 its filter is inverted and removes every *other* plugin's listeners.
+		for (let state of [...states]) {
+			disposeState(state);
 			try {
-				setActive(state, false);
-				closePanel(state);
-				let doc = state.reader._iframeWindow && state.reader._iframeWindow.document;
-				if (doc) {
-					for (let node of doc.querySelectorAll('.fhh-section, .fhh-overlay, .fhh-panel, #fhh-styles')) {
-						let wrapper = node.classList.contains('fhh-section') && node.parentNode
-							&& node.parentNode.classList.contains('section') ? node.parentNode : node;
-						wrapper.remove();
-					}
+				let doc = state.win.document;
+				for (let node of doc.querySelectorAll('.fhh-section, .fhh-overlay, .fhh-panel, #fhh-styles')) {
+					let wrapper = node.classList.contains('fhh-section') && node.parentNode
+						&& node.parentNode.classList.contains('section') ? node.parentNode : node;
+					wrapper.remove();
 				}
 			}
 			catch (e) {
 				// Reader already closed (dead window)
 			}
 		}
-		states.clear();
 	}
 
 	return { init, destroy };
