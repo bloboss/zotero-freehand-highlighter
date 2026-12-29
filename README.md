@@ -12,16 +12,21 @@ Later releases are installed through Zotero's own plugin updates.
 The buttons are disabled in read-only group libraries, where Zotero does not allow annotations.
 
 ## Use
-Three buttons appear at the right side of the PDF reader toolbar:
+These controls appear at the right side of the PDF reader toolbar:
 
 - Squiggle: turn the freehand highlighter on/off, then drag over the page.
 - Ruler: strokes become straight lines from where you press to where you release.
   Lines within 7° of horizontal/vertical snap to the axis.
+- Favourite colours: one round button per favourite, between the ruler and the arrow.
+  Click one to switch to that colour and start highlighting; right-click it to remove it.
+  There are none until you add some in the options panel.
 - Arrow: options panel
   - preset colours, a colour wheel (angle = hue, distance from centre = saturation),
     a brightness slider and a hex field;
   - "Save colour" adds the current colour to your saved colours (up to 24, kept across
     restarts); right-click a saved colour to remove it;
+  - "Add to toolbar" makes the current colour a favourite (up to 6, shared by all reader
+    tabs and kept across restarts); click it again, or right-click the favourite, to remove it;
   - opacity (5–100 %; 40 % is Zotero's normal highlight), thickness (3–36 pt), snapping on/off.
 
 Keys: Shift = swap freehand/ruler for one stroke, Alt = no snapping,

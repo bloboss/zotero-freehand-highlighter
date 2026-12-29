@@ -6,8 +6,9 @@ var FreehandHighlighter = (function () {
 	const PREF = 'extensions.freehand-highlighter.';
 	const SVG_NS = 'http://www.w3.org/2000/svg';
 	const COLORS = ['#ffd400', '#ff6666', '#5fb236', '#2ea8e5', '#a28ae5', '#e56eee', '#f19837', '#aaaaaa'];
-	const DEFAULTS = { color: COLORS[0], width: 12, ruler: false, snap: true, opacity: 40, customColors: '[]' };
+	const DEFAULTS = { color: COLORS[0], width: 12, ruler: false, snap: true, opacity: 40, customColors: '[]', favouriteColors: '[]' };
 	const MAX_CUSTOM_COLORS = 24;
+	const MAX_FAVOURITES = 6;
 	const WHEEL_SIZE = 130;
 	const MAX_LAYERS = 3;
 	const SNAP_DEGREES = 7;
@@ -18,6 +19,12 @@ var FreehandHighlighter = (function () {
 .fhh-section .toolbar-button svg { pointer-events: none; }
 .fhh-section .toolbar-button.active { background-color: var(--fill-quarternary, rgba(128,128,128,.25)); color: var(--fill-primary, inherit); }
 .fhh-section .fhh-more { width: 16px; }
+.fhh-section .fhh-favourites { display: flex; align-items: center; gap: 5px; }
+.fhh-section .fhh-favourites:not(:empty) { margin: 0 5px; }
+.fhh-section .fhh-fav { width: 16px; height: 16px; flex: none; border-radius: 50%; padding: 0; box-sizing: border-box; cursor: pointer;
+	border: 1px solid rgba(0,0,0,.25); }
+.fhh-section .fhh-fav.selected { box-shadow: 0 0 0 2px var(--material-toolbar, #f2f2f2), 0 0 0 3.5px var(--fill-primary, #222); }
+.fhh-section .fhh-fav:disabled { opacity: .4; cursor: default; }
 .fhh-overlay { position: fixed; z-index: 1; cursor: crosshair; touch-action: none; outline: none; user-select: none; -moz-user-select: none; }
 .fhh-overlay canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
 .fhh-panel { position: fixed; z-index: 1000; padding: 10px 12px; border-radius: 8px; font: menu; font-size: 12px;
@@ -117,14 +124,36 @@ var FreehandHighlighter = (function () {
 		return Math.max(min, Math.min(max, value));
 	}
 
-	function loadCustomColors() {
+	function loadColorList(name, max) {
 		try {
-			let list = JSON.parse(getPref('customColors'));
-			return list.map(normalizeHex).filter(Boolean).slice(0, MAX_CUSTOM_COLORS);
+			let list = JSON.parse(getPref(name));
+			return [...new Set(list.map(normalizeHex).filter(Boolean))].slice(0, max);
 		}
 		catch (e) {
 			return [];
 		}
+	}
+
+	function loadCustomColors() {
+		return loadColorList('customColors', MAX_CUSTOM_COLORS);
+	}
+
+	// Colours shown as one-click buttons in the reader toolbar
+	function loadFavourites() {
+		return loadColorList('favouriteColors', MAX_FAVOURITES);
+	}
+
+	// Adds or removes a favourite and updates the toolbar of every open reader.
+	// Always starts from the stored list, which another reader may have changed.
+	function toggleFavourite(color) {
+		color = normalizeHex(color);
+		if (!color) return;
+		let list = loadFavourites();
+		if (list.includes(color)) list = list.filter(c => c !== color);
+		else if (list.length < MAX_FAVOURITES) list.push(color);
+		else return;
+		setPref('favouriteColors', JSON.stringify(list));
+		for (let state of states) renderFavourites(state);
 	}
 
 	function getState(reader) {
@@ -251,11 +280,50 @@ var FreehandHighlighter = (function () {
 			togglePanel(state, moreBtn);
 		});
 
-		let section = el(doc, 'div', { class: 'fhh-section' }, [highlightBtn, rulerBtn, moreBtn]);
+		let favourites = el(doc, 'div', { class: 'fhh-favourites' });
+		let section = el(doc, 'div', { class: 'fhh-section' }, [highlightBtn, rulerBtn, favourites, moreBtn]);
 		for (let button of [highlightBtn, rulerBtn, moreBtn]) button.disabled = !canAnnotate(reader);
-		state.ui = { section, highlightBtn, rulerBtn, moreBtn };
-		updateUI(state);
+		state.ui = { section, highlightBtn, rulerBtn, favourites, moreBtn };
+		renderFavourites(state);
 		return section;
+	}
+
+	// One round button per favourite colour, between the ruler and the options arrow
+	function renderFavourites(state) {
+		let ui = state.ui;
+		if (!ui) return;
+		try {
+			let doc = ui.favourites.ownerDocument;
+			let enabled = canAnnotate(state.reader);
+			ui.favourites.replaceChildren(...loadFavourites().map((color) => {
+				let button = el(doc, 'button', {
+					class: 'fhh-fav',
+					tabindex: '-1',
+					'data-color': color,
+					title: 'Highlight with ' + color + ' (right-click to remove from the toolbar)'
+				});
+				button.style.backgroundColor = color;
+				button.disabled = !enabled;
+				button.addEventListener('click', () => {
+					// The panel shows the current colour, so don't leave a stale one open
+					closePanel(state);
+					state.color = color;
+					setPref('color', color);
+					setActive(state, true);
+					updateUI(state);
+				});
+				button.addEventListener('contextmenu', (event) => {
+					event.preventDefault();
+					closePanel(state);
+					toggleFavourite(color);
+				});
+				return button;
+			}));
+		}
+		catch (e) {
+			// Toolbar was re-rendered or the reader closed; the next renderToolbar event rebuilds it
+		}
+		updateUI(state);
 	}
 
 	function updateUI(state) {
@@ -266,6 +334,9 @@ var FreehandHighlighter = (function () {
 			ui.rulerBtn.classList.toggle('active', state.ruler);
 			let ink = ui.highlightBtn.querySelector('.fhh-ink');
 			if (ink) ink.setAttribute('stroke', state.color);
+			for (let button of ui.favourites.children) {
+				button.classList.toggle('selected', button.getAttribute('data-color') === state.color);
+			}
 		}
 		catch (e) {
 			// Toolbar was re-rendered; the next renderToolbar event rebuilds it
@@ -328,25 +399,31 @@ var FreehandHighlighter = (function () {
 		let valueRange = el(doc, 'input', { type: 'range', min: '0', max: '100', step: '1', title: 'Brightness' });
 		let hexInput = el(doc, 'input', { type: 'text', class: 'fhh-hex', maxlength: '7', spellcheck: 'false', title: 'Hex colour, e.g. #ffd400' });
 		let saveBtn = el(doc, 'button', { class: 'fhh-text-button', text: 'Save colour', title: 'Add the current colour to your saved colours' });
+		let favRow = el(doc, 'div', { class: 'fhh-row fhh-swatches' });
+		let favBtn = el(doc, 'button', { class: 'fhh-text-button' });
 		let sampleInk = el(doc, 'div', { class: 'fhh-sample-ink' });
 		let sample = el(doc, 'div', { class: 'fhh-sample' }, [el(doc, 'span', { text: 'Sample text' }), sampleInk]);
 
-		let makeSwatch = (color, saved) => {
+		// onRemove: called on right-click, for the lists the user can edit
+		let makeSwatch = (color, onRemove) => {
 			let swatch = el(doc, 'button', {
 				class: 'fhh-swatch' + (color.toLowerCase() === currentHex() ? ' selected' : ''),
-				title: saved ? color + ' (right-click to remove)' : color
+				title: onRemove ? color + ' (right-click to remove)' : color
 			});
 			swatch.style.backgroundColor = color;
 			swatch.addEventListener('click', () => setColor(color));
-			if (saved) {
+			if (onRemove) {
 				swatch.addEventListener('contextmenu', (event) => {
 					event.preventDefault();
-					state.customColors = loadCustomColors().filter(c => c !== color);
-					setPref('customColors', JSON.stringify(state.customColors));
+					onRemove(color);
 					refresh();
 				});
 			}
 			return swatch;
+		};
+		let removeSaved = (color) => {
+			state.customColors = loadCustomColors().filter(c => c !== color);
+			setPref('customColors', JSON.stringify(state.customColors));
 		};
 
 		let drawWheel = () => {
@@ -390,12 +467,24 @@ var FreehandHighlighter = (function () {
 		};
 
 		let refresh = () => {
-			presetRow.replaceChildren(...COLORS.map(color => makeSwatch(color, false)));
+			presetRow.replaceChildren(...COLORS.map(color => makeSwatch(color)));
 			savedRow.replaceChildren(
 				...(state.customColors.length
-					? state.customColors.map(color => makeSwatch(color, true))
+					? state.customColors.map(color => makeSwatch(color, removeSaved))
 					: [el(doc, 'span', { class: 'fhh-hint', text: 'No saved colours yet' })])
 			);
+			let favourites = loadFavourites();
+			let isFavourite = favourites.includes(currentHex());
+			favRow.replaceChildren(
+				...(favourites.length
+					? favourites.map(color => makeSwatch(color, toggleFavourite))
+					: [el(doc, 'span', { class: 'fhh-hint', text: 'None yet. Favourites appear as buttons in the toolbar.' })])
+			);
+			favBtn.textContent = isFavourite ? '★ In toolbar' : '☆ Add to toolbar';
+			favBtn.title = isFavourite
+				? 'Remove the current colour from the toolbar'
+				: 'Show the current colour as a button in the toolbar (up to ' + MAX_FAVOURITES + ')';
+			favBtn.disabled = !isFavourite && favourites.length >= MAX_FAVOURITES;
 			drawWheel();
 			valueRange.value = String(Math.round(hsv[2] * 100));
 			if (doc.activeElement !== hexInput) hexInput.value = currentHex();
@@ -475,6 +564,11 @@ var FreehandHighlighter = (function () {
 			refresh();
 		});
 
+		favBtn.addEventListener('click', () => {
+			toggleFavourite(currentHex());
+			refresh();
+		});
+
 		let opacityLabel = el(doc, 'span', { class: 'fhh-value', text: state.opacity + ' %' });
 		let opacityRange = el(doc, 'input', { type: 'range', min: '5', max: '100', step: '5' });
 		opacityRange.value = String(state.opacity);
@@ -510,9 +604,12 @@ var FreehandHighlighter = (function () {
 					label('Brightness'), valueRange,
 					hexInput,
 					saveBtn,
+					favBtn,
 					sample
 				])
 			]),
+			label('Toolbar favourites'),
+			favRow,
 			label('Saved colours'),
 			savedRow,
 			el(doc, 'div', { class: 'fhh-row' }, [label('Opacity'), opacityRange, opacityLabel]),
