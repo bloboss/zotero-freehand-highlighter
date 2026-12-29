@@ -6,6 +6,7 @@ var FreehandHighlighter = (function () {
 	const PREF = 'extensions.freehand-highlighter.';
 	const SVG_NS = 'http://www.w3.org/2000/svg';
 	const COLORS = ['#ffd400', '#ff6666', '#5fb236', '#2ea8e5', '#a28ae5', '#e56eee', '#f19837', '#aaaaaa'];
+	const COLOR_NAMES = ['Yellow', 'Red', 'Green', 'Blue', 'Purple', 'Magenta', 'Orange', 'Gray'];
 	const DEFAULTS = { color: COLORS[0], width: 12, ruler: false, snap: true, opacity: 40, customColors: '[]', favouriteColors: '[]' };
 	const MAX_CUSTOM_COLORS = 24;
 	const MAX_FAVOURITES = 6;
@@ -105,6 +106,7 @@ var FreehandHighlighter = (function () {
 		root.setAttribute('width', '20');
 		root.setAttribute('height', '20');
 		root.setAttribute('viewBox', '0 0 20 20');
+		root.setAttribute('aria-hidden', 'true');
 		for (let attrs of paths) {
 			let path = doc.createElementNS(SVG_NS, attrs.tag || 'path');
 			for (let [key, value] of Object.entries(attrs)) {
@@ -123,6 +125,10 @@ var FreehandHighlighter = (function () {
 
 	function clamp(value, min, max) {
 		return Math.max(min, Math.min(max, value));
+	}
+
+	function colorName(color) {
+		return COLOR_NAMES[COLORS.indexOf(color)] || 'Colour ' + color;
 	}
 
 	function loadColorList(name, max) {
@@ -247,6 +253,7 @@ var FreehandHighlighter = (function () {
 		let highlightBtn = el(doc, 'button', {
 			class: 'toolbar-button fhh-highlight',
 			tabindex: '-1',
+			'aria-label': 'Freehand highlighter',
 			title: 'Freehand highlighter (Esc to exit)'
 		}, [svg(doc, [
 			{ class: 'fhh-ink', d: 'M3 13.5c1.6-6.5 3.8-7 5-2.6s2.8 4 4.4-2.6 2.6-3.6 4.1-1.8', fill: 'none', 'stroke-width': '5', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'stroke-opacity': '.8' },
@@ -256,6 +263,7 @@ var FreehandHighlighter = (function () {
 		let rulerBtn = el(doc, 'button', {
 			class: 'toolbar-button fhh-ruler',
 			tabindex: '-1',
+			'aria-label': 'Ruler',
 			title: 'Ruler: draw straight highlight lines (hold Shift to switch temporarily)'
 		}, [svg(doc, [
 			{ tag: 'rect', x: '1.5', y: '6.5', width: '17', height: '7', rx: '1', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.2', transform: 'rotate(-30 10 10)' },
@@ -265,6 +273,9 @@ var FreehandHighlighter = (function () {
 		let moreBtn = el(doc, 'button', {
 			class: 'toolbar-button fhh-more',
 			tabindex: '-1',
+			'aria-label': 'Freehand highlighter options',
+			'aria-haspopup': 'dialog',
+			'aria-expanded': 'false',
 			title: 'Freehand highlighter options'
 		}, [svg(doc, [{ d: 'M6.5 8.5l3.5 3.5 3.5-3.5', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.3' }])]);
 		moreBtn.firstChild.setAttribute('width', '12');
@@ -281,8 +292,8 @@ var FreehandHighlighter = (function () {
 			togglePanel(state, moreBtn);
 		});
 
-		let favourites = el(doc, 'div', { class: 'fhh-favourites' });
-		let section = el(doc, 'div', { class: 'fhh-section' }, [highlightBtn, rulerBtn, favourites, moreBtn]);
+		let favourites = el(doc, 'div', { class: 'fhh-favourites', role: 'group', 'aria-label': 'Toolbar favourites' });
+		let section = el(doc, 'div', { class: 'fhh-section', role: 'group', 'aria-label': 'Freehand highlighter' }, [highlightBtn, rulerBtn, favourites, moreBtn]);
 		for (let button of [highlightBtn, rulerBtn, moreBtn]) button.disabled = !canAnnotate(reader);
 		state.ui = { section, highlightBtn, rulerBtn, favourites, moreBtn };
 		renderFavourites(state);
@@ -301,6 +312,7 @@ var FreehandHighlighter = (function () {
 					class: 'fhh-fav',
 					tabindex: '-1',
 					'data-color': color,
+					'aria-label': colorName(color),
 					title: 'Highlight with ' + color + ' (right-click to remove from the toolbar)'
 				});
 				button.style.backgroundColor = color;
@@ -333,10 +345,15 @@ var FreehandHighlighter = (function () {
 		try {
 			ui.highlightBtn.classList.toggle('active', state.active);
 			ui.rulerBtn.classList.toggle('active', state.ruler);
+			ui.highlightBtn.setAttribute('aria-pressed', String(state.active));
+			ui.rulerBtn.setAttribute('aria-pressed', String(state.ruler));
+			ui.moreBtn.setAttribute('aria-expanded', String(!!state.panel));
 			let ink = ui.highlightBtn.querySelector('.fhh-ink');
 			if (ink) ink.setAttribute('stroke', state.color);
 			for (let button of ui.favourites.children) {
-				button.classList.toggle('selected', button.getAttribute('data-color') === state.color);
+				let selected = button.getAttribute('data-color') === state.color;
+				button.classList.toggle('selected', selected);
+				button.setAttribute('aria-pressed', String(selected));
 			}
 		}
 		catch (e) {
@@ -378,6 +395,7 @@ var FreehandHighlighter = (function () {
 			state.panel.node.remove();
 			state.panel.doc.removeEventListener('pointerdown', state.panel.onOutside, true);
 			state.panel = null;
+			updateUI(state);
 		}
 	}
 
@@ -396,9 +414,9 @@ var FreehandHighlighter = (function () {
 
 		let presetRow = el(doc, 'div', { class: 'fhh-row fhh-swatches' });
 		let savedRow = el(doc, 'div', { class: 'fhh-row fhh-swatches' });
-		let wheel = el(doc, 'canvas', { class: 'fhh-wheel', width: String(WHEEL_SIZE * 2), height: String(WHEEL_SIZE * 2), title: 'Colour wheel: angle = hue, distance from centre = saturation' });
-		let valueRange = el(doc, 'input', { type: 'range', min: '0', max: '100', step: '1', title: 'Brightness' });
-		let hexInput = el(doc, 'input', { type: 'text', class: 'fhh-hex', maxlength: '7', spellcheck: 'false', title: 'Hex colour, e.g. #ffd400' });
+		let wheel = el(doc, 'canvas', { class: 'fhh-wheel', width: String(WHEEL_SIZE * 2), height: String(WHEEL_SIZE * 2), role: 'img', 'aria-label': 'Colour wheel', title: 'Colour wheel: angle = hue, distance from centre = saturation' });
+		let valueRange = el(doc, 'input', { type: 'range', min: '0', max: '100', step: '1', 'aria-label': 'Brightness', title: 'Brightness' });
+		let hexInput = el(doc, 'input', { type: 'text', class: 'fhh-hex', maxlength: '7', spellcheck: 'false', 'aria-label': 'Hex colour', title: 'Hex colour, e.g. #ffd400' });
 		let saveBtn = el(doc, 'button', { class: 'fhh-text-button', text: 'Save colour', title: 'Add the current colour to your saved colours' });
 		let favRow = el(doc, 'div', { class: 'fhh-row fhh-swatches' });
 		let favBtn = el(doc, 'button', { class: 'fhh-text-button' });
@@ -407,9 +425,12 @@ var FreehandHighlighter = (function () {
 
 		// onRemove: called on right-click, for the lists the user can edit
 		let makeSwatch = (color, onRemove) => {
+			let selected = color.toLowerCase() === currentHex();
 			let swatch = el(doc, 'button', {
-				class: 'fhh-swatch' + (color.toLowerCase() === currentHex() ? ' selected' : ''),
-				title: onRemove ? color + ' (right-click to remove)' : color
+				class: 'fhh-swatch' + (selected ? ' selected' : ''),
+				'aria-label': colorName(color),
+				'aria-pressed': String(selected),
+				title: onRemove ? color + ' (right-click to remove)' : colorName(color) + ' (' + color + ')'
 			});
 			swatch.style.backgroundColor = color;
 			swatch.addEventListener('click', () => setColor(color));
@@ -571,7 +592,7 @@ var FreehandHighlighter = (function () {
 		});
 
 		let opacityLabel = el(doc, 'span', { class: 'fhh-value', text: state.opacity + ' %' });
-		let opacityRange = el(doc, 'input', { type: 'range', min: '5', max: '100', step: '5' });
+		let opacityRange = el(doc, 'input', { type: 'range', min: '5', max: '100', step: '5', 'aria-label': 'Opacity' });
 		opacityRange.value = String(state.opacity);
 		opacityRange.addEventListener('input', () => {
 			state.opacity = Number(opacityRange.value);
@@ -581,7 +602,7 @@ var FreehandHighlighter = (function () {
 		});
 
 		let widthLabel = el(doc, 'span', { class: 'fhh-value', text: state.width + ' pt' });
-		let range = el(doc, 'input', { type: 'range', min: '3', max: '36', step: '1' });
+		let range = el(doc, 'input', { type: 'range', min: '3', max: '36', step: '1', 'aria-label': 'Thickness' });
 		range.value = String(state.width);
 		range.addEventListener('input', () => {
 			state.width = Number(range.value);
@@ -597,7 +618,7 @@ var FreehandHighlighter = (function () {
 		});
 
 		let label = text => el(doc, 'span', { class: 'fhh-label', text });
-		let node = el(doc, 'div', { class: 'fhh-panel' }, [
+		let node = el(doc, 'div', { class: 'fhh-panel', role: 'dialog', 'aria-label': 'Freehand highlighter options' }, [
 			presetRow,
 			el(doc, 'div', { class: 'fhh-row fhh-picker' }, [
 				wheel,
@@ -637,6 +658,7 @@ var FreehandHighlighter = (function () {
 		};
 		doc.addEventListener('pointerdown', onOutside, true);
 		state.panel = { node, doc, onOutside };
+		updateUI(state);
 	}
 
 	// ---------------------------------------------------------------- activation
