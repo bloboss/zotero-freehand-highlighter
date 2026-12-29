@@ -3,8 +3,13 @@
 Adds a freehand highlighter to the Zotero PDF reader toolbar, with a ruler mode for straight lines.
 
 ## Install
-Zotero → Tools → Plugins → gear icon → "Install Plugin From File…" → choose `freehand-highlighter-1.1.0.xpi`.
+Download the `.xpi` from the [latest release](https://github.com/bloboss/zotero-freehand-highlighter/releases/latest),
+then Zotero → Tools → Plugins → gear icon → "Install Plugin From File…" → choose the file.
+(In Firefox, right-click the link and use "Save Link As…", or Firefox tries to install it itself.)
 Requires Zotero 7 or later. Reopen any PDF tabs if the buttons do not appear.
+Later releases are installed through Zotero's own plugin updates.
+
+The buttons are disabled in read-only group libraries, where Zotero does not allow annotations.
 
 ## Use
 Three buttons appear at the right side of the PDF reader toolbar:
@@ -33,3 +38,12 @@ The plugin therefore stores an adjusted colour (lighter for lower opacity) and, 
 repeats the stroke's shape up to three times inside the same annotation. Consequences: the colour
 dot in the annotation sidebar is the adjusted colour, fully saturated colours top out at about 80 %
 real opacity, and the match is exact only in the reader's light theme.
+
+## Development
+The plugin source is in `src/`; there are no dependencies beyond Node.js 22+ and `zip`.
+
+- `npm test`: unit tests for the geometry and colour code
+- `npm run build`: writes the `.xpi` and `updates.json` to `dist/`
+
+To release, set `version` in `src/manifest.json`, commit, and push a matching tag (`v1.2.3`).
+The release workflow tests, builds, and publishes the `.xpi` together with the update manifest.
