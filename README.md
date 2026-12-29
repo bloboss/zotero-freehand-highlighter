@@ -56,6 +56,9 @@ The plugin source is in `src/`; there are no dependencies beyond Node.js 22+ and
 - `npm test`: unit tests for the geometry and colour code
 - `npm run build`: writes the `.xpi` and `updates.json` to `dist/`
 
+Translations are Fluent files in `src/locale/`. To add a language, copy `en-US` to a new locale
+folder and translate the text after each `=`; Zotero falls back to English for other languages.
+
 To release, set `version` in `src/manifest.json`, commit, and push a matching tag (`v1.2.3`).
 The release workflow tests, builds, and publishes the `.xpi` together with the update manifest.
 
