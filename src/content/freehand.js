@@ -13,6 +13,7 @@ var FreehandHighlighter = (function () {
 	const MAX_LAYERS = 3;
 	const SNAP_DEGREES = 7;
 	const MAX_POSITION_LENGTH = 60000;
+	const ZOOM_STEP_PIXELS = 30; // Ctrl+scroll distance per zoom step
 
 	const CSS = `
 .fhh-section { display: flex; align-items: center; gap: 2px; }
@@ -741,7 +742,7 @@ var FreehandHighlighter = (function () {
 	function createOverlay(state, view, doc) {
 		let canvas = el(doc, 'canvas');
 		let node = el(doc, 'div', { class: 'fhh-overlay', tabindex: '-1' }, [canvas]);
-		let overlay = { state, view, node, canvas, origin: { x: 0, y: 0 }, offset: { x: 0, y: 0 } };
+		let overlay = { state, view, node, canvas, origin: { x: 0, y: 0 }, offset: { x: 0, y: 0 }, zoomDelta: 0 };
 
 		node.addEventListener('pointerdown', event => onPointerDown(overlay, event));
 		node.addEventListener('pointermove', event => onPointerMove(overlay, event));
@@ -942,8 +943,14 @@ var FreehandHighlighter = (function () {
 		try {
 			let ir = overlay.state.reader._internalReader;
 			if (event.ctrlKey || event.metaKey) {
-				if (event.deltaY < 0) ir.zoomIn();
-				else if (event.deltaY > 0) ir.zoomOut();
+				// A mouse wheel notch is one step; trackpads send many small pixel deltas, so add those up
+				if (event.deltaMode !== 0) overlay.zoomDelta = Math.sign(event.deltaY) * ZOOM_STEP_PIXELS;
+				else if (event.deltaY * overlay.zoomDelta < 0) overlay.zoomDelta = event.deltaY;
+				else overlay.zoomDelta += event.deltaY;
+				if (Math.abs(overlay.zoomDelta) < ZOOM_STEP_PIXELS) return;
+				if (overlay.zoomDelta < 0) ir.zoomIn();
+				else ir.zoomOut();
+				overlay.zoomDelta = 0;
 			}
 			else {
 				let container = overlay.view._iframeWindow.document.getElementById('viewerContainer');
