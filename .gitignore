@@ -1,0 +1,4 @@
+.envrc
+.env*
+dist/
+node_modules/
