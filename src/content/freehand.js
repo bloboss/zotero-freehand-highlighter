@@ -46,7 +46,10 @@ var FreehandHighlighter = (function () {
 .fhh-panel .fhh-hex { width: 100%; box-sizing: border-box; font-family: monospace; }
 .fhh-panel .fhh-label { min-width: 58px; }
 .fhh-panel .fhh-value { min-width: 38px; text-align: end; }
-.fhh-panel .fhh-text-button { cursor: pointer; }
+/* The reader resets button styles, so these would otherwise look like plain text */
+.fhh-panel .fhh-text-button { cursor: pointer; font: inherit; color: inherit; padding: 3px 8px; border-radius: 5px; text-align: center;
+	border: 1px solid var(--fill-quarternary, rgba(128,128,128,.4)); background: var(--material-button, rgba(128,128,128,.12)); }
+.fhh-panel .fhh-text-button:hover:not(:disabled) { background: var(--fill-quinary, rgba(128,128,128,.25)); }
 .fhh-panel .fhh-text-button:disabled { opacity: .5; cursor: default; }
 .fhh-panel .fhh-sample { position: relative; background: #fff; color: #000; padding: 4px 6px; border-radius: 3px; text-align: center; overflow: hidden; }
 .fhh-panel .fhh-sample-ink { position: absolute; left: 0; top: 0; right: 0; bottom: 0; mix-blend-mode: multiply; }
