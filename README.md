@@ -1,6 +1,12 @@
 # Freehand Highlighter for Zotero
 
-Adds a freehand highlighter to the Zotero PDF reader toolbar, with a ruler mode for straight lines.
+[![CI](https://github.com/bloboss/zotero-freehand-highlighter/actions/workflows/ci.yml/badge.svg)](https://github.com/bloboss/zotero-freehand-highlighter/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/bloboss/zotero-freehand-highlighter)](https://github.com/bloboss/zotero-freehand-highlighter/releases/latest)
+
+A [Zotero](https://www.zotero.org) plugin that adds a freehand highlighter to the built-in PDF reader,
+with a ruler mode for straight lines. Highlight anything on the page, including scanned PDFs, figures
+and equations with no selectable text, in any colour, opacity and thickness.
+Strokes are normal Zotero highlight annotations, so they sync and export. For Zotero 7 and later.
 
 ## Install
 Download the `.xpi` from the [latest release](https://github.com/bloboss/zotero-freehand-highlighter/releases/latest),

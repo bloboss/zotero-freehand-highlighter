@@ -1,5 +1,9 @@
 {
   "name": "zotero-freehand-highlighter",
+  "description": "Zotero plugin: freehand highlighter and straight-line ruler for the built-in PDF reader",
+  "keywords": ["zotero", "zotero-plugin", "zotero-addon", "pdf", "pdf-annotation", "highlighter", "annotation", "freehand"],
+  "homepage": "https://github.com/bloboss/zotero-freehand-highlighter",
+  "repository": "github:bloboss/zotero-freehand-highlighter",
   "private": true,
   "license": "WTFPL",
   "scripts": {
