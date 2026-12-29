@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Freehand Highlighter",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Freehand highlighter for the Zotero PDF reader, with a ruler mode for straight highlight lines.",
   "author": "bloboss",
   "homepage_url": "https://github.com/bloboss/zotero-freehand-highlighter",
