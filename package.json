@@ -1,6 +1,7 @@
 {
   "name": "zotero-freehand-highlighter",
   "private": true,
+  "license": "WTFPL",
   "scripts": {
     "check": "node --check src/bootstrap.js && node --check src/content/geometry.js && node --check src/content/freehand.js",
     "test": "node --test",

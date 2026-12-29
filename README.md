@@ -47,3 +47,6 @@ The plugin source is in `src/`; there are no dependencies beyond Node.js 22+ and
 
 To release, set `version` in `src/manifest.json`, commit, and push a matching tag (`v1.2.3`).
 The release workflow tests, builds, and publishes the `.xpi` together with the update manifest.
+
+## License
+[WTFPL](LICENSE)
