@@ -1,0 +1,9 @@
+{
+  "name": "zotero-freehand-highlighter",
+  "private": true,
+  "scripts": {
+    "check": "node --check src/bootstrap.js && node --check src/content/geometry.js && node --check src/content/freehand.js",
+    "test": "node --test",
+    "build": "node scripts/build.mjs"
+  }
+}

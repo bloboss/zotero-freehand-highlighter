@@ -1,9 +1,10 @@
 {
   "manifest_version": 2,
   "name": "Freehand Highlighter",
-  "version": "1.1.0",
+  "version": "1.0.0",
   "description": "Freehand highlighter for the Zotero PDF reader, with a ruler mode for straight highlight lines.",
-  "author": "Freehand Highlighter",
+  "author": "bloboss",
+  "homepage_url": "https://github.com/bloboss/zotero-freehand-highlighter",
   "icons": {
     "48": "content/icon.svg",
     "96": "content/icon.svg"
@@ -11,9 +12,9 @@
   "applications": {
     "zotero": {
       "id": "freehand-highlighter@zotero-plugin.local",
-      "update_url": "https://example.invalid/freehand-highlighter/updates.json",
+      "update_url": "https://github.com/bloboss/zotero-freehand-highlighter/releases/latest/download/updates.json",
       "strict_min_version": "6.999",
-      "strict_max_version": "12.*"
+      "strict_max_version": "11.*"
     }
   }
 }
